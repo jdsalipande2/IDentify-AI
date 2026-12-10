@@ -1,12 +1,16 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 
 from app.database import initialize_database
 from app.services.record_service import (
     create_record,
     get_record,
     get_all_records
+)
+from app.services.image_service import (
+    upload_record_image,
+    MAX_FILE_SIZE
 )
 
 
@@ -57,3 +61,48 @@ def retrieve_person(record_id: str):
         )
 
     return record
+
+
+@app.post("/records/{record_id}/images/{side}")
+async def upload_person_image(
+    record_id: str,
+    side: str,
+    file: UploadFile = File(...)
+):
+    """Upload the front or back image of a person."""
+
+    if side not in {"front", "back"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Side must be either 'front' or 'back'."
+        )
+
+    try:
+        # Read at most 10 MB plus one byte to detect oversized files.
+        image_bytes = await file.read(MAX_FILE_SIZE + 1)
+
+        if len(image_bytes) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Image must not exceed 10 MB."
+            )
+
+        return upload_record_image(
+            record_id,
+            side,
+            image_bytes
+        )
+
+    except ValueError as error:
+        status_code = (
+            404 if str(error) == "Person record not found."
+            else 400
+        )
+
+        raise HTTPException(
+            status_code=status_code,
+            detail=str(error)
+        )
+
+    finally:
+        await file.close()
