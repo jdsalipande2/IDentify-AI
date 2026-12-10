@@ -1,6 +1,6 @@
 from io import BytesIO
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.services.record_service import (
     get_record,
@@ -57,8 +57,27 @@ def validate_image(image_bytes: bytes) -> dict:
     except UnidentifiedImageError:
         raise ValueError("The uploaded file is not a valid image.")
 
+    except Image.DecompressionBombError:
+        raise ValueError("Image dimensions are too large.")
+
     except OSError:
         raise ValueError("The image file is corrupted or unreadable.")
+
+
+def normalize_image(image_bytes: bytes) -> bytes:
+    """Correct image orientation using EXIF metadata."""
+
+    with Image.open(BytesIO(image_bytes)) as image:
+        image_format = image.format
+
+        # Apply the orientation stored in the EXIF metadata.
+        corrected_image = ImageOps.exif_transpose(image)
+
+        # Save the corrected image into memory.
+        output = BytesIO()
+        corrected_image.save(output, format=image_format)
+
+        return output.getvalue()
 
 
 import uuid
@@ -85,6 +104,8 @@ def save_image(record_id: str, side: str, image_bytes: bytes) -> str:
     # Validate image contents.
     image_info = validate_image(image_bytes)
 
+    normalized_bytes = normalize_image(image_bytes)
+
     # Map verified image formats to safe file extensions.
     extensions = {
         "JPEG": ".jpg",
@@ -98,11 +119,12 @@ def save_image(record_id: str, side: str, image_bytes: bytes) -> str:
     person_folder = UPLOAD_DIR / record_id
     person_folder.mkdir(parents=True, exist_ok=True)
 
-    # Save using a predictable side-based filename.
-    image_path = person_folder / f"{side}{extension}"
+    # Generate a unique filename to prevent overwriting existing images.
+    unique_filename = f"{side}_{uuid.uuid4().hex}{extension}"
+    image_path = person_folder / unique_filename
 
     # Write the validated image bytes.
-    image_path.write_bytes(image_bytes)
+    image_path.write_bytes(normalized_bytes)
 
     # Return the path relative to the project root.
     return str(image_path.relative_to(BASE_DIR))
@@ -113,7 +135,7 @@ def upload_record_image(
     side: str,
     image_bytes: bytes
 ) -> dict:
-    """Save an image and update its person's database record."""
+    """Save an image and safely update its person's database record."""
 
     # Confirm that the person record exists.
     record = get_record(record_id)
@@ -121,21 +143,31 @@ def upload_record_image(
     if record is None:
         raise ValueError("Person record not found.")
 
-    # Validate and save the image.
-    saved_path = save_image(record_id, side, image_bytes)
+    # Remember the existing image path before uploading a replacement.
+    old_image_path = record[f"{side}_image_path"]
+
+    # Save the new image using a unique filename.
+    new_image_path = save_image(record_id, side, image_bytes)
 
     try:
-        # Update the corresponding database column.
-        update_image_path(record_id, side, saved_path)
+        # Update the database to point to the new image.
+        update_image_path(record_id, side, new_image_path)
 
     except Exception:
-        # Remove the newly saved file if the database update fails.
-        saved_file = BASE_DIR / saved_path
+        # If the database update fails, remove only the new image.
+        new_file = BASE_DIR / new_image_path
 
-        if saved_file.exists():
-            saved_file.unlink()
+        if new_file.exists():
+            new_file.unlink()
 
         raise
+
+    # Delete the previous image only after the database update succeeds.
+    if old_image_path:
+        old_file = BASE_DIR / old_image_path
+
+        if old_file.exists():
+            old_file.unlink()
 
     # Return the updated record.
     return get_record(record_id)
