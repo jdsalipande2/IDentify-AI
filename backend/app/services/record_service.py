@@ -127,3 +127,46 @@ def get_all_records():
 
     finally:
         connection.close()
+
+
+
+def update_record_status(record_id: str, status: str):
+    """Update the processing or review status of a person record."""
+
+    allowed_statuses = {
+        "incomplete",
+        "ready",
+        "processing",
+        "needs_review",
+        "verified",
+        "failed"
+    }
+
+    if status not in allowed_statuses:
+        raise ValueError("Invalid record status.")
+
+    connection = get_connection()
+
+    try:
+        record = connection.execute(
+            "SELECT id FROM id_records WHERE id = ?",
+            (record_id,)
+        ).fetchone()
+
+        if record is None:
+            raise ValueError("Person record not found.")
+
+        connection.execute(
+            """
+            UPDATE id_records
+            SET status = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (status, record_id)
+        )
+
+        connection.commit()
+
+    finally:
+        connection.close()

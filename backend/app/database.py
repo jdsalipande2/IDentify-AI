@@ -53,6 +53,44 @@ def initialize_database():
             ON id_records(status)
         """)
 
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS extracted_fields (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                record_id TEXT NOT NULL,
+
+                field_name TEXT NOT NULL,
+                value TEXT,
+                normalized_value TEXT,
+
+                confidence REAL,
+                confidence_level TEXT,
+
+                status TEXT NOT NULL,
+                validation_status TEXT NOT NULL,
+                validation_message TEXT,
+
+                review_status TEXT NOT NULL,
+                review_message TEXT,
+
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (record_id)
+                    REFERENCES id_records(id)
+                    ON DELETE CASCADE,
+
+                UNIQUE (record_id, field_name)
+            )
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_extracted_fields_record_id
+            ON extracted_fields(record_id)
+        """)
+
+
         connection.commit()
 
     finally:

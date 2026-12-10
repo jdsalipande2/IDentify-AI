@@ -12,6 +12,7 @@ from app.services.image_service import (
     upload_record_image,
     MAX_FILE_SIZE
 )
+from app.services.processing_service import process_record
 
 
 @asynccontextmanager
@@ -61,6 +62,37 @@ def retrieve_person(record_id: str):
         )
 
     return record
+
+
+
+@app.post("/records/{record_id}/process")
+def process_person_record(record_id: str):
+    """Run OCR on the available images of a person."""
+
+    record = get_record(record_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Person record not found."
+        )
+
+    # Make sure at least one image is available.
+    if not record["front_image_path"] and not record["back_image_path"]:
+        raise HTTPException(
+            status_code=400,
+            detail="No images uploaded for this person."
+        )
+
+    try:
+        return process_record(record_id)
+
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
 
 
 @app.post("/records/{record_id}/images/{side}")
