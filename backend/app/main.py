@@ -13,6 +13,13 @@ from app.services.image_service import (
     MAX_FILE_SIZE
 )
 from app.services.processing_service import process_record
+from app.schemas.field_schema import FieldCorrectionRequest
+from app.services.field_storage_service import (
+    update_corrected_value,
+    get_extracted_fields
+)
+from app.services.verification_service import verify_field
+from app.services.field_applicability_service import mark_field_not_applicable
 
 
 @asynccontextmanager
@@ -138,3 +145,120 @@ async def upload_person_image(
 
     finally:
         await file.close()
+
+
+
+@app.patch("/records/{record_id}/fields/{field_name}")
+def correct_person_field(
+    record_id: str,
+    field_name: str,
+    request: FieldCorrectionRequest
+):
+    """Save and revalidate a manually corrected field."""
+
+    record = get_record(record_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Person record not found."
+        )
+
+    try:
+        update_corrected_value(
+            record_id,
+            field_name,
+            request.corrected_value
+        )
+
+        from app.services.field_storage_service import get_extracted_fields
+
+        updated_fields = get_extracted_fields(record_id)
+
+        return {
+            "message": "Field correction saved successfully.",
+            "field": updated_fields[field_name]
+        }
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+
+
+@app.patch("/records/{record_id}/fields/{field_name}/verify")
+def verify_person_field(record_id: str, field_name: str):
+    """Verify a field and recalculate the overall record status."""
+
+    record = get_record(record_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Person record not found."
+        )
+
+    try:
+        verify_field(record_id, field_name)
+
+        # Recalculate the overall record review status.
+        from app.services.record_review_service import (
+            evaluate_record_review
+        )
+
+        record_review = evaluate_record_review(record_id)
+
+        updated_fields = get_extracted_fields(record_id)
+
+        return {
+            "message": "Field verified successfully.",
+            "field": updated_fields[field_name],
+            "record_review": record_review
+        }
+
+    except ValueError as error:
+        message = str(error)
+
+        if message == "Extracted field not found.":
+            raise HTTPException(status_code=404, detail=message)
+
+        raise HTTPException(status_code=400, detail=message)
+
+
+
+@app.patch("/records/{record_id}/fields/{field_name}/not-applicable")
+def mark_person_field_not_applicable(record_id: str, field_name: str):
+    """Mark a field as not applicable and recalculate record status."""
+
+    record = get_record(record_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Person record not found."
+        )
+
+    try:
+        result = mark_field_not_applicable(record_id, field_name)
+
+        updated_fields = get_extracted_fields(record_id)
+
+        return {
+            "message": "Field marked as not applicable successfully.",
+            "field": updated_fields[field_name],
+            "record_review": result["record_review"]
+        }
+
+    except ValueError as error:
+        message = str(error)
+
+        if message in {
+            "Person record not found.",
+            "Field not found."
+        }:
+            raise HTTPException(status_code=404, detail=message)
+
+        raise HTTPException(status_code=400, detail=message)
+

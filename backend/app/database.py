@@ -91,6 +91,33 @@ def initialize_database():
         """)
 
 
+        # Check existing columns before applying database migrations.
+        existing_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(extracted_fields)"
+            ).fetchall()
+        }
+
+        if "corrected_value" not in existing_columns:
+            connection.execute("""
+                ALTER TABLE extracted_fields
+                ADD COLUMN corrected_value TEXT
+            """)
+
+        if "is_verified" not in existing_columns:
+            connection.execute("""
+                ALTER TABLE extracted_fields
+                ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0
+            """)
+
+        if "is_not_applicable" not in existing_columns:
+            connection.execute("""
+                ALTER TABLE extracted_fields
+                ADD COLUMN is_not_applicable INTEGER NOT NULL DEFAULT 0
+            """)
+
+
         connection.commit()
 
     finally:

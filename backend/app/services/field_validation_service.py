@@ -48,7 +48,10 @@ def normalize_date(value: str) -> str | None:
 def validate_field(field_name: str, field_data: dict) -> dict:
     """Validate an extracted field without changing its original value."""
 
-    value = field_data["value"]
+    value = field_data.get("corrected_value")
+
+    if value is None:
+        value = field_data.get("value")
 
     # Missing fields do not need value validation.
     if value is None:

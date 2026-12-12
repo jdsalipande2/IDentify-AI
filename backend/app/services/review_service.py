@@ -2,7 +2,13 @@ def determine_review_status(field_data: dict) -> dict:
     """Determine whether an extracted field needs manual review."""
 
     # Missing fields always require manual review.
-    if field_data["value"] is None:
+    effective_value = field_data.get("corrected_value")
+
+    if effective_value is None:
+        effective_value = field_data.get("value")
+
+    if effective_value is None or not effective_value.strip():
+
         return {
             "review_status": "needs_review",
             "review_message": "Field is missing."

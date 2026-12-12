@@ -10,6 +10,7 @@ from app.services.field_extraction_service import extract_fields
 from app.services.field_validation_service import validate_fields
 from app.services.review_service import determine_fields_review_status
 from app.services.field_storage_service import save_extracted_fields
+from app.services.record_review_service import evaluate_record_review
 
 
 def merge_fields(front_fields: dict | None, back_fields: dict | None) -> dict:
@@ -93,20 +94,10 @@ def process_record(record_id: str) -> dict:
 
         extracted_data["fields"] = reviewed_fields
 
-        # Determine the final record status.
-        if not record["front_image_path"] or not record["back_image_path"]:
-            final_status = "incomplete"
+        # Evaluate the record based on required fields and verification.
+        record_review = evaluate_record_review(record_id)
 
-        elif any(
-            field["review_status"] == "needs_review"
-            for field in reviewed_fields.values()
-        ):
-            final_status = "needs_review"
-
-        else:
-            final_status = "ready"
-
-        update_record_status(record_id, final_status)
+        extracted_data["record_review"] = record_review
 
         return extracted_data
 
