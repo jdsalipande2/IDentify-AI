@@ -23,10 +23,9 @@ def get_ocr_engine():
 
 
 def extract_text(image_path: str) -> list[dict]:
-    """Extract recognized text and confidence scores from an image."""
+    """Extract recognized text, confidence scores, and coordinates."""
 
     ocr = get_ocr_engine()
-
     results = ocr.predict(image_path)
 
     extracted_data = []
@@ -34,14 +33,17 @@ def extract_text(image_path: str) -> list[dict]:
     for result in results:
         recognized_texts = result["rec_texts"]
         confidence_scores = result["rec_scores"]
+        text_boxes = result["rec_boxes"]
 
-        for text, confidence in zip(
+        for text, confidence, box in zip(
             recognized_texts,
-            confidence_scores
+            confidence_scores,
+            text_boxes,
         ):
             extracted_data.append({
                 "text": text,
-                "confidence": float(confidence)
+                "confidence": float(confidence),
+                "box": box.tolist(),
             })
 
     return extracted_data

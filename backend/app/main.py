@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import initialize_database
 from app.services.record_service import (
@@ -21,7 +22,6 @@ from app.services.field_storage_service import (
 from app.services.verification_service import verify_field
 from app.services.field_applicability_service import mark_field_not_applicable
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Initialize the database when the application starts.
@@ -34,6 +34,17 @@ app = FastAPI(
     description="Local OCR-based Philippine National ID data-entry application.",
     version="0.1.0",
     lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -69,6 +80,21 @@ def retrieve_person(record_id: str):
         )
 
     return record
+
+
+@app.get("/records/{record_id}/fields")
+def get_record_fields(record_id: str):
+    """Retrieve all extracted fields for a person record."""
+
+    record = get_record(record_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Record not found."
+        )
+
+    return get_extracted_fields(record_id)
 
 
 

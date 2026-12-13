@@ -65,6 +65,17 @@ def process_record(record_id: str) -> dict:
             # Recognize text from the image.
             ocr_results = extract_text(str(full_image_path))
 
+            print(f"\n--- {side.upper()} OCR DIAGNOSTICS ---")
+            print(f"Detected text regions: {len(ocr_results)}")
+
+            for index, item in enumerate(ocr_results):
+                print({
+                    "index": index,
+                    "contains_colon": ":" in item["text"],
+                    "text_length": len(item["text"]),
+                    "confidence": round(item["confidence"], 3)
+                })
+
             # Extract fields based on the image side.
             field_results = extract_fields(ocr_results, side)
 
