@@ -271,4 +271,131 @@ assert vertical_competing_labels_result["given_name"]["value"] == "SYNTHETIC_FIR
 print("SUCCESS: Vertical competing field labels test passed!")
 
 
+# 15. BILINGUAL FRONT-SIDE LABEL RECOGNITION
+bilingual_front_result = extract_fields(
+    [
+        {"text": "Apelyido/Last Name: SYNTHETIC_SURNAME", "confidence": 0.98},
+        {"text": "Mga Pangalan/Given Names: SYNTHETIC_GIVEN", "confidence": 0.98},
+        {"text": "Gitnang Apelyido/Middle Name: SYNTHETIC_MIDDLE", "confidence": 0.98},
+        {"text": "Petsa ng Kapanganakan/Date of Birth: 15 JANUARY 2000", "confidence": 0.98},
+        {"text": "Tirahan/Address: SYNTHETIC_ADDRESS", "confidence": 0.98},
+    ],
+    "front",
+)
+
+assert bilingual_front_result["last_name"]["value"] == "SYNTHETIC_SURNAME"
+assert bilingual_front_result["given_name"]["value"] == "SYNTHETIC_GIVEN"
+assert bilingual_front_result["middle_name"]["value"] == "SYNTHETIC_MIDDLE"
+assert bilingual_front_result["date_of_birth"]["value"] == "15 JANUARY 2000"
+assert bilingual_front_result["address"]["value"] == "SYNTHETIC_ADDRESS"
+
+print("SUCCESS: Bilingual front-side label recognition passed!")
+
+
+# 16. BILINGUAL BACK-SIDE LABEL RECOGNITION
+bilingual_back_result = extract_fields(
+    [
+        {"text": "Araw ng pagkakaloob/Date of issue: 01 JANUARY 2020", "confidence": 0.98},
+        {"text": "Kasarian/Sex: MALE", "confidence": 0.98},
+        {"text": "Uri ng Dugo/Blood Type: O+", "confidence": 0.98},
+        {"text": "Kalagayang Sibil/Marital Status: SINGLE", "confidence": 0.98},
+        {"text": "Lugar ng Kapanganakan/Place of Birth: MANILA", "confidence": 0.98},
+    ],
+    "back",
+)
+
+assert bilingual_back_result["date_of_issue"]["value"] == "01 JANUARY 2020"
+assert bilingual_back_result["sex"]["value"] == "MALE"
+assert bilingual_back_result["blood_type"]["value"] == "O+"
+assert bilingual_back_result["marital_status"]["value"] == "SINGLE"
+assert bilingual_back_result["place_of_birth"]["value"] == "MANILA"
+
+print("SUCCESS: Bilingual back-side label recognition passed!")
+
+
+# 17. BILINGUAL LABEL WITH VALUE BELOW
+bilingual_vertical_result = extract_fields(
+    [
+        {
+            "text": "Apelyido/Last Name",
+            "confidence": 0.98,
+            "box": [50, 100, 300, 130],
+        },
+        {
+            "text": "SYNTHETIC_SURNAME",
+            "confidence": 0.97,
+            "box": [50, 135, 300, 165],
+        },
+    ],
+    "front",
+)
+
+assert (
+    bilingual_vertical_result["last_name"]["value"]
+    == "SYNTHETIC_SURNAME"
+)
+
+print("SUCCESS: Bilingual vertical label-value matching passed!")
+
+
+# 18. SYNTHETIC FRONT-SIDE NATIONAL ID LAYOUT
+realistic_front_result = extract_fields(
+    [
+        {"text": "Apelyido/Last Name", "confidence": 0.98, "box": [50, 100, 300, 130]},
+        {"text": "SYNTHETIC_SURNAME", "confidence": 0.97, "box": [50, 135, 300, 165]},
+
+        {"text": "Mga Pangalan/Given Names", "confidence": 0.98, "box": [350, 100, 650, 130]},
+        {"text": "SYNTHETIC_GIVEN", "confidence": 0.97, "box": [350, 135, 650, 165]},
+
+        {"text": "Gitnang Apelyido/Middle Name", "confidence": 0.98, "box": [50, 190, 350, 220]},
+        {"text": "SYNTHETIC_MIDDLE", "confidence": 0.97, "box": [50, 225, 350, 255]},
+
+        {"text": "Petsa ng Kapanganakan/Date of Birth", "confidence": 0.98, "box": [400, 190, 750, 220]},
+        {"text": "15 JANUARY 2000", "confidence": 0.97, "box": [400, 225, 750, 255]},
+
+        {"text": "Tirahan/Address", "confidence": 0.98, "box": [50, 280, 300, 310]},
+        {"text": "SYNTHETIC ADDRESS, MANILA, METRO MANILA", "confidence": 0.97, "box": [50, 315, 750, 345]},
+    ],
+    "front",
+)
+
+assert realistic_front_result["last_name"]["value"] == "SYNTHETIC_SURNAME"
+assert realistic_front_result["given_name"]["value"] == "SYNTHETIC_GIVEN"
+assert realistic_front_result["middle_name"]["value"] == "SYNTHETIC_MIDDLE"
+assert realistic_front_result["date_of_birth"]["value"] == "15 JANUARY 2000"
+assert realistic_front_result["address"]["value"] == "SYNTHETIC ADDRESS, MANILA, METRO MANILA"
+
+print("SUCCESS: Synthetic front-side National ID layout passed!")
+
+
+# 19. SYNTHETIC BACK-SIDE NATIONAL ID LAYOUT
+realistic_back_result = extract_fields(
+    [
+        {"text": "Araw ng pagkakaloob/Date of Issue", "confidence": 0.98, "box": [50, 100, 350, 130]},
+        {"text": "15 DECEMBER 2025", "confidence": 0.97, "box": [50, 135, 350, 165]},
+
+        {"text": "Kasarian/Sex", "confidence": 0.98, "box": [400, 100, 600, 130]},
+        {"text": "MALE", "confidence": 0.97, "box": [400, 135, 600, 165]},
+
+        {"text": "Uri ng Dugo/Blood Type", "confidence": 0.98, "box": [50, 190, 350, 220]},
+        {"text": "O+", "confidence": 0.97, "box": [50, 225, 350, 255]},
+
+        {"text": "Kalagayang Sibil/Marital Status", "confidence": 0.98, "box": [400, 190, 750, 220]},
+        {"text": "SINGLE", "confidence": 0.97, "box": [400, 225, 750, 255]},
+
+        {"text": "Lugar ng Kapanganakan/Place of Birth", "confidence": 0.98, "box": [50, 280, 450, 310]},
+        {"text": "SYNTHETIC CITY, PHILIPPINES", "confidence": 0.97, "box": [50, 315, 450, 345]},
+    ],
+    "back",
+)
+
+assert realistic_back_result["date_of_issue"]["value"] == "15 DECEMBER 2025"
+assert realistic_back_result["sex"]["value"] == "MALE"
+assert realistic_back_result["blood_type"]["value"] == "O+"
+assert realistic_back_result["marital_status"]["value"] == "SINGLE"
+assert realistic_back_result["place_of_birth"]["value"] == "SYNTHETIC CITY, PHILIPPINES"
+
+print("SUCCESS: Synthetic back-side National ID layout passed!")
+
+
 print("\nALL FIELD EXTRACTION TESTS PASSED!")

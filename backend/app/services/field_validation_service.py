@@ -5,8 +5,9 @@ from datetime import date, datetime
 VALID_SEX_VALUES = {"MALE", "FEMALE", "M", "F"}
 
 VALID_BLOOD_TYPES = {
+    "A", "B", "AB", "O",
     "A+", "A-", "B+", "B-",
-    "AB+", "AB-", "O+", "O-"
+    "AB+", "AB-", "O+", "O-",
 }
 
 
@@ -15,11 +16,13 @@ def parse_date(value: str):
     """Parse supported, unambiguous date formats."""
 
     supported_formats = [
-        "%d %B %Y",  # 15 JANUARY 2000
-        "%d %b %Y",  # 15 JAN 2000
-        "%Y-%m-%d",  # 2000-01-15
-        "%d-%B-%Y",  # 15-JANUARY-2000
-        "%d-%b-%Y",  # 15-JAN-2000
+        "%d %B %Y",       # 15 JANUARY 2000
+        "%d %b %Y",       # 15 JAN 2000
+        "%B %d, %Y",      # AUGUST 01, 2000
+        "%b %d, %Y",      # AUG 01, 2000
+        "%Y-%m-%d",       # 2000-01-15
+        "%d-%B-%Y",       # 15-JANUARY-2000
+        "%d-%b-%Y",       # 15-JAN-2000
     ]
 
     for date_format in supported_formats:

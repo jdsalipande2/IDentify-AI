@@ -20,7 +20,7 @@ def find_nearby_value(
     label_item: dict,
     ocr_results: list[dict],
     used_indices: set[int],
-) -> dict | None:
+) -> tuple[int, dict] | None:
     """Find a likely value to the right of or below a label."""
 
     label_box = label_item.get("box")
@@ -105,7 +105,11 @@ def find_nearby_value(
 
         # Option 2: Value is directly below the label.
         elif value_y1 >= label_y2:
-            horizontal_distance = abs(value_center_x - label_center_x)
+            horizontal_distance = max(
+                0,
+                label_x1 - value_x2,
+                value_x1 - label_x2,
+            )
             vertical_distance = value_y1 - label_y2
 
             max_horizontal_distance = max(
@@ -178,24 +182,133 @@ def find_nearby_value(
     return candidates[0][2], candidates[0][3]
 
 
+def find_following_address_lines(
+    address_item: dict,
+    ocr_results: list[dict],
+    used_indices: set[int],
+) -> list[tuple[int, dict]]:
+    """Find additional OCR lines belonging to a multiline address."""
+
+    address_box = address_item.get("box")
+
+    if not address_box:
+        return []
+
+    _, _, _, address_y2 = address_box
+
+    address_x1, _, address_x2, _ = address_box
+    address_width = address_x2 - address_x1
+
+    following_lines = []
+
+    for index, item in enumerate(ocr_results):
+        if index in used_indices or item is address_item:
+            continue
+
+        if is_field_label(item["text"]):
+            continue
+
+        box = item.get("box")
+
+        if not box:
+            continue
+
+        value_x1, value_y1, value_x2, value_y2 = box
+
+        vertical_gap = value_y1 - address_y2
+
+        if vertical_gap < 0 or vertical_gap > 40:
+            continue
+
+        horizontal_overlap = (
+            value_x1 < address_x2
+            and value_x2 > address_x1
+        )
+
+        if not horizontal_overlap:
+            continue
+
+        following_lines.append((index, item))
+
+    following_lines.sort(
+        key=lambda candidate: candidate[1]["box"][1]
+    )
+
+    return following_lines
+
+
 # Fields expected on the front of the Philippine National ID.
 FRONT_FIELD_LABELS = {
-    "pcn": ["pcn", "philSys card number"],
-    "last_name": ["last name", "surname"],
-    "given_name": ["first name", "given name"],
-    "middle_name": ["middle name"],
-    "date_of_birth": ["date of birth", "birth date", "dob"],
-    "address": ["address", "residential address"],
+    "pcn": [
+        "pcn",
+        "philSys card number",
+    ],
+    "last_name": [
+        "last name",
+        "surname",
+        "apelyido",
+        "apelyido last name",
+    ],
+    "given_name": [
+        "first name",
+        "given name",
+        "given names",
+        "mga pangalan",
+        "mga pangalan given names",
+    ],
+    "middle_name": [
+        "middle name",
+        "gitnang apelyido",
+        "gitnang apelyido middle name",
+    ],
+    "date_of_birth": [
+        "date of birth",
+        "birth date",
+        "dob",
+        "petsa ng kapanganakan",
+        "petsa ng kapanganakan date of birth",
+    ],
+    "address": [
+        "address",
+        "residential address",
+        "tirahan",
+        "tirahan address",
+    ],
 }
 
 
 # Fields expected on the back of the Philippine National ID.
 BACK_FIELD_LABELS = {
-    "date_of_issue": ["date of issue", "issued date"],
-    "sex": ["sex", "gender"],
-    "blood_type": ["blood type", "blood group"],
-    "marital_status": ["marital status", "civil status"],
-    "place_of_birth": ["place of birth", "birthplace"],
+    "date_of_issue": [
+        "date of issue",
+        "issued date",
+        "araw ng pagkakaloob",
+        "araw ng pagkakaloob date of issue",
+    ],
+    "sex": [
+        "sex",
+        "gender",
+        "kasarian",
+        "kasarian sex",
+    ],
+    "blood_type": [
+        "blood type",
+        "blood group",
+        "uri ng dugo",
+        "uri ng dugo blood type",
+    ],
+    "marital_status": [
+        "marital status",
+        "civil status",
+        "kalagayang sibil",
+        "kalagayang sibil marital status",
+    ],
+    "place_of_birth": [
+        "place of birth",
+        "birthplace",
+        "lugar ng kapanganakan",
+        "lugar ng kapanganakan place of birth",
+    ],
 }
 
 
@@ -243,6 +356,27 @@ def extract_fields(ocr_results: list[dict], side: str) -> dict:
             **evaluate_confidence(None)
         }
 
+    # Detect the unlabeled PCN using its expected number format.
+    if side == "front":
+        for index, item in enumerate(ocr_results):
+            match = re.search(
+                r"\b\d{4}-\d{4}-\d{4}-\d{4}\b",
+                item["text"]
+            )
+
+            if match:
+                value = match.group()
+                confidence = item["confidence"]
+
+                extracted_fields["pcn"] = {
+                    "value": value,
+                    "confidence": confidence,
+                    "status": "extracted",
+                    **evaluate_confidence(confidence)
+                }
+
+                break
+
     used_indices = set()
 
     for index, item in enumerate(ocr_results):
@@ -250,7 +384,6 @@ def extract_fields(ocr_results: list[dict], side: str) -> dict:
         confidence = item["confidence"]
 
         matched_field = None
-        matched_label = None
 
         # Identify the field label.
         for field_name, aliases in field_labels.items():
@@ -265,7 +398,6 @@ def extract_fields(ocr_results: list[dict], side: str) -> dict:
 
             if normalize_label(label) in normalized_aliases:
                 matched_field = field_name
-                matched_label = label
                 break
 
         if matched_field is None:
@@ -291,6 +423,23 @@ def extract_fields(ocr_results: list[dict], side: str) -> dict:
 
             value = candidate["text"].strip()
             value_confidence = candidate["confidence"]
+
+            # Collect additional lines when extracting the address.
+            if matched_field in {"address", "place_of_birth"}:
+                additional_lines = find_following_address_lines(
+                    candidate,
+                    ocr_results,
+                    used_indices | {index, candidate_index},
+                )
+
+                address_confidences = [value_confidence]
+
+                for line_index, line_item in additional_lines:
+                    value += " " + line_item["text"].strip()
+                    address_confidences.append(line_item["confidence"])
+                    used_indices.add(line_index)
+
+                value_confidence = min(address_confidences)
 
         if not value:
             continue

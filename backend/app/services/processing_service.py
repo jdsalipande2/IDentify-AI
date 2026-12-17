@@ -1,3 +1,8 @@
+import re
+import tempfile
+
+from PIL import Image
+from app.services.confidence_service import evaluate_confidence
 from pathlib import Path
 
 from app.database import BASE_DIR
@@ -27,6 +32,80 @@ def merge_fields(front_fields: dict | None, back_fields: dict | None) -> dict:
         merged_fields.update(back_fields)
 
     return merged_fields
+
+
+
+def extract_blood_type_fallback(
+    image_path: Path,
+    ocr_results: list[dict],
+    field_results: dict,
+) -> None:
+    """Retry blood type recognition using a targeted image crop."""
+
+    if field_results["blood_type"]["value"] is not None:
+        return
+
+    # Locate the blood type label.
+    label_item = next(
+        (
+            item for item in ocr_results
+            if re.search(
+                r"blood\s*type|uri\s+ng\s+dugo",
+                item["text"],
+                re.IGNORECASE
+            )
+        ),
+        None
+    )
+
+    if label_item is None or not label_item.get("box"):
+        return
+
+    _, label_y1, label_x2, label_y2 = label_item["box"]
+
+    with Image.open(image_path) as image:
+        width, height = image.size
+
+        # Crop the area immediately below the blood type label.
+        crop = image.crop((
+            max(0, int(label_item["box"][0]) - 35),
+            max(0, int(label_y2) - 5),
+            min(width, int(label_x2) + 265),
+            min(height, int(label_y2) + 76),
+        ))
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            crop_path = Path(temp_dir) / "blood_type_crop.png"
+            crop.save(crop_path)
+
+            targeted_results = extract_text(str(crop_path))
+
+    # Accept only recognized blood type values.
+    valid_values = {"A", "B", "AB", "O", "0", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"}
+
+    candidates = []
+
+    for item in targeted_results:
+        value = item["text"].strip().upper()
+
+        if value in valid_values:
+            # OCR may confuse the letter O with the digit zero.
+            if value.startswith("0"):
+                value = "O" + value[1:]
+
+            candidates.append((value, item["confidence"]))
+
+    if not candidates:
+        return
+
+    value, confidence = max(candidates, key=lambda candidate: candidate[1])
+
+    field_results["blood_type"] = {
+        "value": value,
+        "confidence": confidence,
+        "status": "extracted",
+        **evaluate_confidence(confidence)
+    }
 
 
 
@@ -78,6 +157,14 @@ def process_record(record_id: str) -> dict:
 
             # Extract fields based on the image side.
             field_results = extract_fields(ocr_results, side)
+
+            # Retry blood type recognition if the normal OCR missed it.
+            if side == "back":
+                extract_blood_type_fallback(
+                    full_image_path,
+                    ocr_results,
+                    field_results
+                )
 
             extracted_data[side] = {
                 "ocr_results": ocr_results,

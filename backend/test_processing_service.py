@@ -18,6 +18,9 @@ initialize_database()
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 IMAGE_PATH = "sample_data/ocr_test.png"
 
+FRONT_IMAGE_PATH = "sample_data/synthetic_front.png"
+BACK_IMAGE_PATH = "sample_data/synthetic_back.png"
+
 
 # Create a person record.
 record_id = create_record()
@@ -132,6 +135,8 @@ incomplete_saved_record = get_record(incomplete_record_id)
 
 assert incomplete_saved_record["status"] == "incomplete"
 
+assert incomplete_results["record_id"] == incomplete_record_id
+
 print("SUCCESS: Incomplete record status preserved!")
 
 # Verify that incomplete record fields were also saved.
@@ -142,6 +147,23 @@ assert incomplete_saved_fields["last_name"]["value"] == "SANTOS"
 assert incomplete_saved_fields["pcn"]["value"] is None
 
 print("SUCCESS: Incomplete record fields were saved correctly!")
+
+print("\nINCOMPLETE RECORD FIELD DIAGNOSTICS:")
+
+for field_name, field_data in incomplete_results["fields"].items():
+    if field_data["value"] is None:
+        print(f"{field_name}: {field_data}")
+
+# Verify that missing fields are flagged for review.
+for field_name in ("pcn", "address"):
+    field_data = incomplete_results["fields"][field_name]
+
+    assert field_data["value"] is None
+    assert field_data["validation_status"] == "not_applicable"
+    assert field_data["review_status"] == "needs_review"
+    assert field_data["review_message"] == "Field is missing."
+
+print("SUCCESS: Missing fields correctly flagged for review!")
 
 # Verify that the front was processed.
 assert incomplete_results["front"] is not None
@@ -155,3 +177,97 @@ assert len(incomplete_results["fields"]) == 6
 assert incomplete_results["fields"]["last_name"]["value"] == "SANTOS"
 
 print("SUCCESS: Incomplete record handled correctly!")
+
+# Test processing with the synthetic National ID images.
+synthetic_record_id = create_record()
+
+update_image_path(
+    synthetic_record_id,
+    "front",
+    FRONT_IMAGE_PATH
+)
+
+update_image_path(
+    synthetic_record_id,
+    "back",
+    BACK_IMAGE_PATH
+)
+
+print(f"\nTesting synthetic National ID record: {synthetic_record_id}")
+
+synthetic_results = process_record(synthetic_record_id)
+
+# Verify that both images were processed.
+assert synthetic_results["front"] is not None
+assert synthetic_results["back"] is not None
+
+# Verify all extracted fields from the synthetic National ID.
+expected_fields = {
+    "pcn": "1234-5678-1234-5678",
+    "last_name": "DELA CRUZ",
+    "given_name": "JUAN CARLOS",
+    "middle_name": "SANTOS",
+    "date_of_birth": "AUGUST 01, 2000",
+    "address": "1122 PADRE ZAMORA ST., BRGY. NARRA, CITY OF MAKATI NCR, PHILIPPINES",
+    "date_of_issue": "01 SEPTEMBER 2018",
+    "sex": "MALE",
+    "blood_type": "O",
+    "marital_status": "SINGLE",
+    "place_of_birth": "CITY OF MAKATI, NCR FOURTH DISTRICT",
+}
+
+# Verify extracted values.
+for field_name, expected_value in expected_fields.items():
+    actual_value = synthetic_results["fields"][field_name]["value"]
+
+    assert actual_value == expected_value, (
+        f"{field_name} mismatch: "
+        f"expected {expected_value!r}, got {actual_value!r}"
+    )
+
+# Verify that all 11 fields were saved to SQLite.
+synthetic_saved_fields = get_extracted_fields(synthetic_record_id)
+
+assert len(synthetic_saved_fields) == 11
+
+for field_name, expected_value in expected_fields.items():
+    actual_value = synthetic_saved_fields[field_name]["value"]
+
+    assert actual_value == expected_value, (
+        f"SQLite {field_name} mismatch: "
+        f"expected {expected_value!r}, got {actual_value!r}"
+    )
+
+print("SUCCESS: All 11 synthetic National ID fields extracted and saved!")
+
+# Verify field validation results.
+synthetic_fields = synthetic_results["fields"]
+
+# PCN should be valid when extracted.
+assert synthetic_fields["pcn"]["validation_status"] == "valid"
+
+# Date fields should be valid and normalized.
+assert synthetic_fields["date_of_birth"]["validation_status"] == "valid"
+assert synthetic_fields["date_of_birth"]["normalized_value"] == "2000-08-01"
+
+assert synthetic_fields["date_of_issue"]["validation_status"] == "valid"
+assert synthetic_fields["date_of_issue"]["normalized_value"] == "2018-09-01"
+
+# Sex and blood type should be valid.
+assert synthetic_fields["sex"]["validation_status"] == "valid"
+assert synthetic_fields["blood_type"]["validation_status"] == "valid"
+
+# Other extracted fields should be valid.
+for field_name in (
+    "last_name",
+    "given_name",
+    "middle_name",
+    "address",
+    "marital_status",
+    "place_of_birth",
+):
+    assert synthetic_fields[field_name]["validation_status"] == "valid"
+
+print("SUCCESS: All 11 synthetic National ID fields passed validation!")
+
+print("SUCCESS: Synthetic National ID blood type extracted and saved!")

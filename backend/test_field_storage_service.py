@@ -144,6 +144,54 @@ assert saved_fields["date_of_birth"]["is_verified"] == 0
 
 print("SUCCESS: Corrected dates are validated and normalized!")
 
+# Test that fresh OCR results reset Not Applicable markings.
+
+connection = get_connection()
+
+try:
+    connection.execute(
+        """
+        UPDATE extracted_fields
+        SET is_not_applicable = 1
+        WHERE record_id = ? AND field_name = ?
+        """,
+        (record_id, "pcn")
+    )
+    connection.commit()
+
+finally:
+    connection.close()
+
+
+saved_fields = get_extracted_fields(record_id)
+
+assert saved_fields["pcn"]["is_not_applicable"] == 1
+
+# Simulate fresh OCR output for the same field.
+save_extracted_fields(
+    record_id,
+    {
+        "pcn": {
+            "value": "1234567890123456",
+            "normalized_value": None,
+            "confidence": 0.99,
+            "confidence_level": "high",
+            "status": "extracted",
+            "validation_status": "valid",
+            "validation_message": None,
+            "review_status": "ready_for_review",
+            "review_message": None
+        }
+    }
+)
+
+saved_fields = get_extracted_fields(record_id)
+
+assert saved_fields["pcn"]["is_not_applicable"] == 0
+assert saved_fields["pcn"]["value"] == "1234567890123456"
+
+print("SUCCESS: OCR reprocessing resets Not Applicable markings!")
+
 # Test that fresh OCR results reset previous manual corrections.
 
 # First, mark the last name as verified.
