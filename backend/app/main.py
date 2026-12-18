@@ -2,25 +2,31 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
 from app.database import initialize_database
+
 from app.services.record_service import (
     create_record,
     get_record,
-    get_all_records
+    get_all_records,
+    delete_record,
 )
+
 from app.services.image_service import (
     upload_record_image,
-    MAX_FILE_SIZE
+    delete_record_images,
+    MAX_FILE_SIZE,
 )
+
+from app.services.export_service import export_verified_records_to_excel
+from app.services.field_storage_service import get_extracted_fields
 from app.services.processing_service import process_record
-from app.schemas.field_schema import FieldCorrectionRequest
-from app.services.field_storage_service import (
-    update_corrected_value,
-    get_extracted_fields
-)
+from app.services.field_storage_service import update_corrected_value
 from app.services.verification_service import verify_field
 from app.services.field_applicability_service import mark_field_not_applicable
+
+from app.schemas.field_schema import FieldCorrectionRequest
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -69,6 +75,60 @@ def list_people():
     return get_all_records()
 
 
+@app.delete("/records/{record_id}")
+def delete_person_record(record_id: str):
+    """Delete a person record and its uploaded images."""
+
+    record = get_record(record_id)
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Person record not found."
+        )
+
+    try:
+        delete_record_images(record_id)
+        delete_record(record_id)
+
+        return {
+            "message": "Person record deleted successfully.",
+            "record_id": record_id
+        }
+
+    except OSError as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to delete record images: {error}"
+        )
+
+
+@app.get("/records/export")
+def export_verified_people():
+    """Export all verified person records as an Excel file."""
+
+    verified_records = [
+        record
+        for record in get_all_records()
+        if record["status"] == "verified"
+    ]
+
+    excel_file = export_verified_records_to_excel(verified_records)
+
+    return StreamingResponse(
+        excel_file,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument."
+            "spreadsheetml.sheet"
+        ),
+        headers={
+            "Content-Disposition": (
+                'attachment; filename="IDentify-AI-Verified-Records.xlsx"'
+            )
+        }
+    )
+
+
 @app.get("/records/{record_id}")
 def retrieve_person(record_id: str):
     record = get_record(record_id)
@@ -95,7 +155,6 @@ def get_record_fields(record_id: str):
         )
 
     return get_extracted_fields(record_id)
-
 
 
 @app.post("/records/{record_id}/process")

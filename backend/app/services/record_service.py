@@ -170,3 +170,37 @@ def update_record_status(record_id: str, status: str):
 
     finally:
         connection.close()
+
+
+def delete_record(record_id: str):
+    """Delete a person record and its extracted fields."""
+
+    connection = get_connection()
+
+    try:
+        record = connection.execute(
+            """
+            SELECT id
+            FROM id_records
+            WHERE id = ?
+            """,
+            (record_id,)
+        ).fetchone()
+
+        if record is None:
+            return False
+
+        connection.execute(
+            """
+            DELETE FROM id_records
+            WHERE id = ?
+            """,
+            (record_id,)
+        )
+
+        connection.commit()
+
+        return True
+
+    finally:
+        connection.close()

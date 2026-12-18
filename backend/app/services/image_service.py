@@ -1,3 +1,5 @@
+import shutil
+
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -171,3 +173,20 @@ def upload_record_image(
 
     # Return the updated record.
     return get_record(record_id)
+
+def delete_record_images(record_id: str):
+    """Delete the uploaded image folder for a person record."""
+
+    # Validate the record ID before constructing the folder path.
+    try:
+        uuid.UUID(record_id)
+    except ValueError:
+        raise ValueError("Invalid person record ID.")
+
+    person_folder = UPLOAD_DIR / record_id
+
+    if person_folder.exists():
+        if not person_folder.is_dir():
+            raise ValueError("Record image path is not a directory.")
+
+        shutil.rmtree(person_folder)
