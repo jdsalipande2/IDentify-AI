@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getRecordFields } from '../services/recordService'
 import type { ExtractedField } from '../../../types/record'
 
@@ -7,6 +7,8 @@ export function useRecordFields(recordId: string | null) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const hasLoaded = useRef(false)
+
   const fetchFields = useCallback(async () => {
     if (!recordId) {
       setFields({})
@@ -14,7 +16,10 @@ export function useRecordFields(recordId: string | null) {
     }
 
     try {
-      setIsLoading(true)
+      if (!hasLoaded.current) {
+        setIsLoading(true)
+      }
+
       setError(null)
 
       const data = await getRecordFields(recordId)
@@ -24,11 +29,13 @@ export function useRecordFields(recordId: string | null) {
         err instanceof Error ? err.message : 'Failed to load extracted fields.',
       )
     } finally {
+      hasLoaded.current = true
       setIsLoading(false)
     }
   }, [recordId])
 
   useEffect(() => {
+    hasLoaded.current = false
     fetchFields()
   }, [fetchFields])
 

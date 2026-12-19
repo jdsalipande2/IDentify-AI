@@ -88,7 +88,11 @@ from pathlib import Path
 from app.database import BASE_DIR
 
 
-UPLOAD_DIR = BASE_DIR / "uploads"
+import os
+
+UPLOAD_DIR = Path(
+    os.getenv("IDENTIFY_AI_UPLOAD_DIR", BASE_DIR / "uploads")
+)
 
 
 def save_image(record_id: str, side: str, image_bytes: bytes) -> str:

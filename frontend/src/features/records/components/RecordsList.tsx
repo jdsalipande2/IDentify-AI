@@ -2,10 +2,7 @@ import { useState } from 'react'
 import type { PersonRecord } from '../../../types/record'
 import ImageUploadButton from './ImageUploadButton'
 import ProcessRecordButton from './ProcessRecordButton'
-import {
-  deleteRecord,
-  exportVerifiedRecordsToExcel,
-} from '../services/recordService'
+import { deleteRecord } from '../services/recordService'
 
 interface RecordsListProps {
   records: PersonRecord[]
@@ -39,24 +36,8 @@ function RecordsList({
   onRetry,
   onSelectRecord,
 }: RecordsListProps) {
-  const [isExporting, setIsExporting] = useState(false)
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-
-  async function handleExport() {
-    try {
-      setIsExporting(true)
-      setActionError(null)
-
-      await exportVerifiedRecordsToExcel()
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to export records.',
-      )
-    } finally {
-      setIsExporting(false)
-    }
-  }
 
   async function handleDelete(recordId: string) {
     const confirmed = window.confirm(
@@ -82,19 +63,9 @@ function RecordsList({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-gray-900">
-          Person Records
-        </h2>
-
-        <button
-          onClick={handleExport}
-          disabled={isExporting}
-          className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isExporting ? 'Exporting...' : 'Export Verified Records'}
-        </button>
-      </div>
+      <h2 className="text-lg font-semibold text-gray-900">
+        Person Records
+      </h2>
 
       {actionError && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">

@@ -5,6 +5,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from app.database import initialize_database, BASE_DIR
 from app.services.record_service import create_record, get_record
 from app.services.image_service import (
+    UPLOAD_DIR,
     upload_record_image,
     validate_image,
     normalize_image,
@@ -138,7 +139,7 @@ print("\nSUCCESS: Image replacement test passed!")
 current_front_path = replacement_record["front_image_path"]
 
 # Record the files that currently exist.
-person_folder = BASE_DIR / "uploads" / record_id
+person_folder = UPLOAD_DIR / record_id
 files_before_failure = set(person_folder.iterdir())
 
 with patch(

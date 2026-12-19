@@ -95,6 +95,23 @@ export async function verifyRecordField(
   )
 }
 
+export async function verifyAllRecordFields(
+  recordId: string,
+  fields: Record<string, ExtractedField>,
+): Promise<void> {
+  const fieldsToVerify = Object.entries(fields)
+    .filter(
+      ([, field]) =>
+        !field.is_verified &&
+        !field.is_not_applicable,
+    )
+    .map(([fieldName]) => fieldName)
+
+  for (const fieldName of fieldsToVerify) {
+    await verifyRecordField(recordId, fieldName)
+  }
+}
+
 export async function markRecordFieldNotApplicable(
   recordId: string,
   fieldName: string,

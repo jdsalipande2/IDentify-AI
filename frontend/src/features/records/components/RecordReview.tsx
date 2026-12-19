@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useRecordFields } from '../hooks/useRecordFields'
 import {
   correctRecordField,
-  verifyRecordField,
+  verifyAllRecordFields,
   markRecordFieldNotApplicable,
 } from '../services/recordService'
 
@@ -39,6 +39,7 @@ function RecordReview({ recordId, onBack }: RecordReviewProps) {
     const [editingValues, setEditingValues] = useState<Record<string, string>>({})
     const [savingField, setSavingField] = useState<string | null>(null)
     const [actionError, setActionError] = useState<string | null>(null)
+    const [isVerifyingAll, setIsVerifyingAll] = useState(false)
 
     async function handleSaveCorrection(fieldName: string) {
     const correctedValue = editingValues[fieldName]?.trim()
@@ -69,20 +70,20 @@ function RecordReview({ recordId, onBack }: RecordReviewProps) {
     }
     }
 
-    async function handleVerifyField(fieldName: string) {
-        try {
-            setSavingField(fieldName)
-            setActionError(null)
+    async function handleVerifyAll() {
+      try {
+        setIsVerifyingAll(true)
+        setActionError(null)
 
-            await verifyRecordField(recordId, fieldName)
-            await refreshFields()
-        } catch (err) {
-            setActionError(
-            err instanceof Error ? err.message : 'Failed to verify field.',
-            )
-        } finally {
-            setSavingField(null)
-        }
+        await verifyAllRecordFields(recordId, fields)
+        await refreshFields()
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : 'Failed to verify all fields.',
+        )
+      } finally {
+        setIsVerifyingAll(false)
+      }
     }
 
     async function handleMarkNotApplicable(fieldName: string) {
@@ -125,13 +126,27 @@ function RecordReview({ recordId, onBack }: RecordReviewProps) {
         </div>
 
         <div className="flex flex-wrap gap-2">
-            <button
-                onClick={refreshFields}
-                disabled={isLoading}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-            >
-                Refresh Fields
-            </button>
+          <button
+            onClick={handleVerifyAll}
+            disabled={
+              isVerifyingAll ||
+              isLoading ||
+              !Object.values(fields).some(
+                (field) => !field.is_verified && !field.is_not_applicable,
+              )
+            }
+            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isVerifyingAll ? 'Verifying...' : 'Verify All Fields'}
+          </button>
+
+          <button
+            onClick={refreshFields}
+            disabled={isLoading || isVerifyingAll}
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+          >
+            Refresh Fields
+          </button>
         </div>
       </div>
 
@@ -190,7 +205,7 @@ function RecordReview({ recordId, onBack }: RecordReviewProps) {
               return (
                 <div
                   key={fieldName}
-                  className="grid grid-cols-1 gap-2 px-6 py-5 sm:grid-cols-2"
+                  className="grid grid-cols-1 gap-4 px-6 py-6"
                 >
                   <div>
                     <p className="text-sm font-medium text-gray-700">
@@ -227,7 +242,7 @@ function RecordReview({ recordId, onBack }: RecordReviewProps) {
                         }))
                         }
                         placeholder="Enter corrected value"
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                        className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
                     />
 
                     <button
@@ -240,22 +255,6 @@ function RecordReview({ recordId, onBack }: RecordReviewProps) {
                         className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >
                         {savingField === fieldName ? 'Saving...' : 'Save Correction'}
-                    </button>
-                    <button
-                    onClick={() => handleVerifyField(fieldName)}
-                    disabled={
-                        !field ||
-                        Boolean(field.is_verified) ||
-                        Boolean(field.is_not_applicable) ||
-                        savingField === fieldName
-                    }
-                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-                    >
-                    {savingField === fieldName
-                        ? 'Processing...'
-                        : field?.is_verified
-                        ? 'Verified'
-                        : 'Verify'}
                     </button>
                     <button
                     onClick={() => handleMarkNotApplicable(fieldName)}

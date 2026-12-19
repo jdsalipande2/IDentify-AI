@@ -5,7 +5,11 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 # Store the database in the project root.
-DATABASE_PATH = BASE_DIR / "identify_ai.db"
+import os
+
+DATABASE_PATH = Path(
+    os.getenv("IDENTIFY_AI_DATABASE", BASE_DIR / "identify_ai.db")
+)
 
 
 def get_connection():

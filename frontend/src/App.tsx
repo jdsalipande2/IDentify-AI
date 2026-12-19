@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import RecordsList from './features/records/components/RecordsList'
 import { useRecords } from './features/records/hooks/useRecords'
-import { createRecord } from './features/records/services/recordService'
+import {
+  createRecord,
+  exportVerifiedRecordsToExcel,
+} from './features/records/services/recordService'
 import RecordReview from './features/records/components/RecordReview'
 
 function App() {
@@ -15,6 +18,8 @@ function App() {
   const [isCreating, setIsCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null)
+  const [isExporting, setIsExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   async function handleCreateRecord() {
     try {
@@ -29,6 +34,21 @@ function App() {
       )
     } finally {
       setIsCreating(false)
+    }
+  }
+
+  async function handleExport() {
+    try {
+      setIsExporting(true)
+      setExportError(null)
+
+      await exportVerifiedRecordsToExcel()
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : 'Failed to export records.',
+      )
+    } finally {
+      setIsExporting(false)
     }
   }
 
@@ -48,7 +68,10 @@ function App() {
         {selectedRecordId ? (
           <RecordReview
             recordId={selectedRecordId}
-            onBack={() => setSelectedRecordId(null)}
+            onBack={async () => {
+              await refreshRecords()
+              setSelectedRecordId(null)
+            }}
           />
         ) : (
           <>
@@ -63,18 +86,34 @@ function App() {
                 </p>
               </div>
 
-              <button
-                onClick={handleCreateRecord}
-                disabled={isCreating}
-                className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isCreating ? 'Creating...' : '+ New Record'}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  onClick={handleExport}
+                  disabled={isExporting}
+                  className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isExporting ? 'Exporting...' : 'Export Verified Records'}
+                </button>
+
+                <button
+                  onClick={handleCreateRecord}
+                  disabled={isCreating}
+                  className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isCreating ? 'Creating...' : '+ New Record'}
+                </button>
+              </div>
             </div>
 
             {createError && (
               <p className="mt-4 text-sm text-red-600">
                 {createError}
+              </p>
+            )}
+
+            {exportError && (
+              <p className="mt-4 text-sm text-red-600">
+                {exportError}
               </p>
             )}
 
